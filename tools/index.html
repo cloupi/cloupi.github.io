@@ -95,6 +95,11 @@ a:hover{text-decoration:underline}
 .search-box input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg);font-size:15px}
 .search-box input::placeholder{color:var(--fg-subtle)}
 .count-pill{font-size:13px;color:var(--fg-muted);background:var(--bg-subtle);border:1px solid var(--border-muted);padding:5px 12px;border-radius:999px}
+.detect-note{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12.5px;color:var(--fg-subtle)}
+.detect-note .sp{width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:detsp 1s linear infinite}
+@keyframes detsp{to{transform:rotate(360deg)}}
+.detect-note[hidden]{display:none}
+.chip[hidden]{display:none!important}
 
 /* ===== Category chips ===== */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 4px}
@@ -190,12 +195,13 @@ footer{border-top:1px solid var(--border-muted);padding:26px 0;color:var(--fg-mu
     </div>
     <div class="chips" id="chips" role="tablist" aria-label="Filter by category">
       <button class="chip active" data-cat="all" role="tab" aria-selected="true"><span class="c-dot" style="background:var(--accent)"></span>All</button>
-      <button class="chip" data-cat="Video" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--blue)"></span>Video &amp; Download</button>
+      <button class="chip" data-cat="Video &amp; Download" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--blue)"></span>Video &amp; Download</button>
       <button class="chip" data-cat="Calculator" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--green)"></span>Calculators</button>
       <button class="chip" data-cat="Image" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--purple)"></span>Image</button>
       <button class="chip" data-cat="Text & Data" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--orange)"></span>Text &amp; Data</button>
       <button class="chip" data-cat="Security & More" role="tab" aria-selected="false"><span class="c-dot" style="background:var(--red)"></span>Security &amp; More</button>
     </div>
+    <div class="detect-note" id="detectNote"><span class="sp"></span>Checking which tools are available…</div>
   </div>
 </section>
 
@@ -256,7 +262,7 @@ footer{border-top:1px solid var(--border-muted);padding:26px 0;color:var(--fg-mu
     clock:'<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
   };
   var TOOLS=[
-    {n:'Bilibili Downloader',d:'Download videos from Bilibili in HD.',c:'Video & Download',i:'download',s:'bilibilidownloader'},
+    {n:'Bilibili Downloader',d:'Download videos from Bilibili in HD.',c:'Video & Download',i:'download',ready:true,s:'bilibilidownloader'},
     {n:'YouTube Downloader',d:'Grab YouTube videos in any quality.',c:'Video & Download',i:'download',s:'youtubedownloader'},
     {n:'Any File to MP4',d:'Convert any file into MP4 format.',c:'Video & Download',i:'fileplay',s:'anyfiletomp4'},
     {n:'Video Compressor',d:'Shrink video file sizes with quality control.',c:'Video & Download',i:'play',s:'videocompressor'},
@@ -278,26 +284,90 @@ footer{border-top:1px solid var(--border-muted);padding:26px 0;color:var(--fg-mu
 
   var grid=document.getElementById('grid'),count=document.getElementById('count'),
       search=document.getElementById('search'),empty=document.getElementById('empty'),
-      chips=document.querySelectorAll('.chip'),activeCat='all';
+      chips=document.querySelectorAll('.chip'),activeCat='all',
+      note=document.getElementById('detectNote');
+
+  /*  State machine:
+      pending - probing, nothing listed yet
+      live    - only tools whose page really exists are listed
+      offline - probing impossible (file://), full catalog shown with marks  */
+  var dstate='pending',avail={};
+
+  function titleFromSlug(slug){
+    return String(slug).replace(/[-_]+/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase();});
+  }
+  /* adds a slug coming from tools.json; unknown slugs become new entries */
+  function upsertEntry(item){
+    if(!item)return;
+    var o=typeof item==='string'?{s:item}:item;
+    if(!o.s)return;
+    var found=null;
+    for(var i=0;i<TOOLS.length;i++){if(TOOLS[i].s===o.s){found=TOOLS[i];break;}}
+    var n=o.n||o.name,d=o.d||o.desc,c=o.c||o.cat,ic=o.i||o.icon;
+    if(found){
+      if(n)found.n=n; if(d)found.d=d; if(c)found.c=c; if(ic)found.i=ic;
+      return;
+    }
+    TOOLS.push({n:n||titleFromSlug(o.s),d:d||'A handy in-browser utility.',c:c||'Security & More',i:ic||'file',s:o.s});
+  }
+
+  function visibleTools(){
+    if(dstate==='live')return TOOLS.filter(function(t){return avail[t.s];});
+    if(dstate==='offline')return TOOLS;
+    return [];
+  }
 
   function render(){
-    var q=search.value.trim().toLowerCase(),html='',shown=0;
-    TOOLS.forEach(function(t){
+    var q=search.value.trim().toLowerCase(),list=visibleTools(),html='',shown=0;
+    list.forEach(function(t){
       var okCat=activeCat==='all'||t.c===activeCat;
       var okQ=!q||(t.n+' '+t.d+' '+t.c).toLowerCase().indexOf(q)>-1;
       if(!okCat||!okQ)return;
       shown++;
-      var catColor=CATS[t.c].color;
-      var status=t.ready?'<span class="t-status ready">Ready</span>':'<span class="t-status soon">Soon</span>';
-      html+='<a class="tool" href="'+t.s+'" aria-label="'+t.n+'">'
-        +'<span class="t-top"><span class="t-icon" style="background:'+catColor+'"><svg class="icon" width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'+ICONS[t.i]+'</svg></span>'+status+'</span>'
+      var catColor=(CATS[t.c]||CATS['Security & More']).color;
+      var icon=ICONS[t.i]||ICONS.file;
+      var status=dstate==='offline'
+        ?(t.ready?'<span class="t-status ready">Ready</span>':'<span class="t-status soon">Soon</span>')
+        :'<span class="t-status ready">Ready</span>';
+      html+='<a class="tool" href="'+t.s+'" data-slug="'+t.s+'" aria-label="'+t.n+'">'
+        +'<span class="t-top"><span class="t-icon" style="background:'+catColor+'"><svg class="icon" width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'+icon+'</svg></span>'+status+'</span>'
         +'<h3>'+t.n+'</h3><p>'+t.d+'</p>'
         +'<span class="t-cat">'+t.c+'</span>'
         +'<span class="t-url">/tools/'+t.s+'</span></a>';
     });
     grid.innerHTML=html;
-    count.textContent=shown+(shown>1?' tools':' tool');
+    var hasAny=dstate==='live'&&!TOOLS.some(function(t){return avail[t.s];});
+    count.textContent=dstate==='pending'?'…':(shown+(shown===1?' tool':' tools'));
+    if(dstate==='pending'){empty.classList.remove('show');return;}
+    if(hasAny){
+      empty.querySelector('h3').textContent='No tools deployed yet';
+      empty.querySelector('p').textContent='Publish one by adding tools/<slug>/index.html to the repo.';
+      empty.classList.add('show');
+      return;
+    }
+    empty.querySelector('h3').textContent='No tools found';
+    empty.querySelector('p').textContent='Try a different keyword or category.';
     empty.classList.toggle('show',shown===0);
+  }
+
+  /* hide category chips that have no available tool */
+  function syncChips(){
+    var list=visibleTools();
+    chips.forEach(function(chip){
+      var cat=chip.getAttribute('data-cat');
+      if(cat==='all'){chip.hidden=false;return;}
+      chip.hidden=!list.some(function(t){return t.c===cat;});
+    });
+    var act=document.querySelector('.chip.active');
+    if(act&&act.hidden){
+      activeCat='all';
+      chips.forEach(function(c){
+        var on=c.getAttribute('data-cat')==='all';
+        c.classList.toggle('active',on);
+        c.setAttribute('aria-selected',on?'true':'false');
+      });
+      render();
+    }
   }
 
   chips.forEach(function(chip){
@@ -310,6 +380,67 @@ footer{border-top:1px solid var(--border-muted);padding:26px 0;color:var(--fg-mu
   });
   search.addEventListener('input',render);
   render();
+
+  /* ===== auto-detect which tools really exist =====
+     Optional manifest (tools.json) discovers tools without editing this page:
+       ["bilidownloader","youtubedownloader"]
+       or [{"slug":"bilidownloader","name":"Bilibili Downloader","cat":"Video & Download"}]
+     Every slug of the catalog plus every manifest slug is probed at
+     tools/<slug>/index.html — exists => listed, missing => not listed. */
+  function withTimeout(p,ms){
+    return new Promise(function(resolve){
+      var done=false;
+      var t=setTimeout(function(){if(!done){done=true;resolve({exists:false,net:false});}},ms);
+      p.then(function(v){if(!done){done=true;clearTimeout(t);resolve(v);}},
+             function(){if(!done){done=true;clearTimeout(t);resolve({exists:false,net:false});}});
+    });
+  }
+  function probe(slug){
+    var url='./'+slug+'/index.html';
+    return fetch(url,{method:'HEAD',cache:'no-store'}).then(function(r){
+      if(r.status===405||r.status===501){
+        return fetch(url,{cache:'no-store'}).then(function(r2){return {exists:r2.ok,net:true};});
+      }
+      return {exists:r.ok,net:true};
+    }).catch(function(){return {exists:false,net:false};});
+  }
+  function loadManifest(){
+    return fetch('tools.json',{cache:'no-store'}).then(function(r){
+      if(!r.ok)return null;
+      return r.json();
+    }).then(function(d){
+      if(!d)return;
+      var arr=Array.isArray(d)?d:(Array.isArray(d.tools)?d.tools:null);
+      if(arr)arr.forEach(upsertEntry);
+    }).catch(function(){});
+  }
+  function detectAll(){
+    if(!/^https?:$/.test(location.protocol)){setOffline();return;}
+    loadManifest().then(function(){
+      var list=TOOLS.slice(),netOk=0;
+      return Promise.all(list.map(function(t){
+        return withTimeout(probe(t.s),6000).then(function(r){
+          avail[t.s]=r.exists;
+          if(r.net)netOk++;
+        });
+      })).then(function(){
+        /* every probe failed at transport level => detection is not possible */
+        if(list.length&&netOk===0){setOffline();return;}
+        dstate='live';
+        note.hidden=true;
+        render();
+        syncChips();
+      });
+    }).catch(function(){setOffline();});
+  }
+  function setOffline(){
+    dstate='offline';
+    note.hidden=false;
+    note.innerHTML='<strong>Preview mode.</strong> On cloupi.github.io this page lists only the tools that actually exist.';
+    render();
+    syncChips();
+  }
+  detectAll();
 })();
 </script>
 </body>
