@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分贝检测器</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --page:#ffffff;
+    --card:#ffffff;
+    --bg-subtle:#f6f8fa;
+    --bg-inset:#f6f8fa;
+    --border:#d1d9e0;
+    --border-soft:#d8dee4;
+    --fg:#1f2328;
+    --fg-muted:#59636e;
+    --fg-subtle:#6e7781;
+    --accent:#0969da;
+    --accent-emphasis:#0969da;
+    --success:#1a7f37;
+    --warn:#9a6700;
+    --danger:#cf222e;
+    --btn-bg:#f6f8fa;
+    --btn-hover:#eff2f5;
+    --btn-border:rgba(31,35,40,.15);
+    --primary-bg:#1f883d;
+    --primary-hover:#1a7f37;
+    --header-bg:rgba(255,255,255,.82);
+    --shadow-sm:0 1px 0 rgba(31,35,40,.04);
+    --radius:12px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --page:#0d1117;
+      --card:#151b23;
+      --bg-subtle:#21262d;
+      --bg-inset:#0d1117;
+      --border:#3d444d;
+      --border-soft:#30363d;
+      --fg:#f0f6fc;
+      --fg-muted:#9198a1;
+      --fg-subtle:#848d97;
+      --accent:#4493f8;
+      --accent-emphasis:#1f6feb;
+      --success:#3fb950;
+      --warn:#d29922;
+      --danger:#f85149;
+      --btn-bg:#21262d;
+      --btn-hover:#30363d;
+      --btn-border:rgba(240,246,252,.1);
+      --primary-bg:#238636;
+      --primary-hover:#2ea043;
+      --header-bg:rgba(13,17,23,.82);
+      --shadow-sm:0 1px 0 rgba(1,4,9,.4);
+    }
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--page);
+    color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums;}
+
+  /* ===== 顶栏 ===== */
+  header.topbar{
+    position:sticky;top:0;z-index:20;
+    background:var(--header-bg);
+    -webkit-backdrop-filter:saturate(180%) blur(12px);
+    backdrop-filter:saturate(180%) blur(12px);
+    border-bottom:1px solid var(--border-soft);
+  }
+  .topbar-inner{
+    max-width:920px;margin:0 auto;padding:0 20px;height:56px;
+    display:flex;align-items:center;gap:10px;
+  }
+  .logo{width:22px;height:22px;color:var(--fg-muted);flex:none;}
+  header h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.2px;}
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;
+    height:22px;padding:0 9px;border-radius:999px;
+    border:1px solid var(--border);background:var(--bg-subtle);
+    font-size:12px;color:var(--fg-muted);
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--fg-subtle);flex:none;}
+  .badge.live .dot{background:var(--success);box-shadow:0 0 0 3px rgba(63,185,80,.18);animation:pulse 1.6s ease-in-out infinite;}
+  .badge.live{color:var(--success);border-color:rgba(63,185,80,.4);}
+  .badge.paused .dot{background:var(--warn);}
+  .badge.paused{color:var(--warn);border-color:rgba(210,153,34,.4);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  .grow{flex:1;}
+  .topbar-note{font-size:12px;color:var(--fg-subtle);}
+
+  /* ===== 布局 ===== */
+  main{max-width:920px;margin:0 auto;padding:24px 20px 40px;}
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow-sm);
+    padding:20px;
+    margin-bottom:16px;
+  }
+  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+  .card-title{font-size:14px;font-weight:600;margin:0;}
+  .card-sub{font-size:12px;color:var(--fg-subtle);}
+
+  /* ===== 主读数 ===== */
+  .readout-label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-muted);}
+  .value-row{display:flex;align-items:baseline;gap:8px;margin:2px 0 14px;}
+  .value{
+    font-size:68px;line-height:1.05;font-weight:600;letter-spacing:-2px;
+    transition:color .2s ease;
+  }
+  .value.warnlvl{color:var(--warn);}
+  .value.dangerlvl{color:var(--danger);}
+  .unit{font-size:16px;color:var(--fg-muted);font-weight:500;}
+
+  .meter{
+    position:relative;height:12px;border-radius:6px;overflow:hidden;
+    background:var(--bg-subtle);border:1px solid var(--border);
+  }
+  .meter-fill{
+    height:100%;width:0%;
+    background-image:linear-gradient(90deg,#3fb950 0%,#3fb950 45%,#d29922 68%,#f85149 88%,#da3633 100%);
+    background-size:calc(100% * 1.15) 100%;
+    background-repeat:no-repeat;
+    transition:width .12s linear;
+    -webkit-mask-image:repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 11px);
+    mask-image:repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 11px);
+  }
+  .scale{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--fg-subtle);}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px;}
+  .stat{
+    border:1px solid var(--border-soft);border-radius:10px;background:var(--bg-subtle);
+    padding:10px 12px;
+  }
+  .stat .k{font-size:11px;color:var(--fg-subtle);display:block;margin-bottom:2px;}
+  .stat .v{font-size:18px;font-weight:600;}
+
+  /* ===== 控制区 ===== */
+  .controls{
+    display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;
+    border:1px solid var(--border);border-radius:var(--radius);
+    background:var(--card);padding:14px 16px;margin-bottom:16px;
+  }
+  .btn{
+    appearance:none;display:inline-flex;align-items:center;gap:6px;
+    height:32px;padding:0 14px;border-radius:6px;cursor:pointer;
+    font-size:13px;font-weight:500;font-family:inherit;
+    color:var(--fg);background:var(--btn-bg);
+    border:1px solid var(--btn-border);
+    transition:background .15s ease,border-color .15s ease,opacity .15s ease;
+  }
+  .btn:hover{background:var(--btn-hover);}
+  .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-primary{background:var(--primary-bg);border-color:rgba(31,35,40,.15);color:#fff;}
+  .btn-primary:hover{background:var(--primary-hover);}
+  .btn-danger{color:var(--danger);}
+  .btn-sm{height:26px;padding:0 10px;font-size:12px;}
+
+  .field{display:flex;flex-direction:column;gap:4px;}
+  .field label{font-size:11px;color:var(--fg-subtle);}
+  .input{
+    height:32px;width:96px;padding:0 8px;border-radius:6px;
+    border:1px solid var(--border);background:var(--bg-inset);color:var(--fg);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;
+    outline:none;
+  }
+  .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(9,105,218,.15);}
+  .err{
+    flex-basis:100%;font-size:12px;color:var(--danger);
+    display:none;
+  }
+  .err.show{display:block;}
+
+  /* ===== 图表 ===== */
+  .seg-group{display:inline-flex;border:1px solid var(--btn-border);border-radius:6px;overflow:hidden;background:var(--btn-bg);}
+  .seg-group button{
+    appearance:none;border:0;background:transparent;color:var(--fg-muted);
+    font-family:inherit;font-size:12px;height:26px;padding:0 10px;cursor:pointer;
+  }
+  .seg-group button + button{border-left:1px solid var(--btn-border);}
+  .seg-group button[aria-pressed="true"]{background:var(--accent);color:#fff;}
+  .seg-group button:hover:not([aria-pressed="true"]){background:var(--btn-hover);}
+
+  .chart-wrap{position:relative;width:100%;height:230px;}
+  #chart{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none;}
+  .tip{
+    position:absolute;pointer-events:none;opacity:0;
+    transform:translate(-50%,-100%);
+    background:var(--fg);color:var(--page);
+    border-radius:6px;padding:4px 8px;font-size:11px;line-height:1.4;
+    white-space:nowrap;transition:opacity .12s ease;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    z-index:3;
+  }
+  .tip.show{opacity:1;}
+
+  /* ===== 历史表 ===== */
+  .table-wrap{border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  thead th{
+    text-align:left;font-weight:500;color:var(--fg-muted);font-size:11.5px;
+    background:var(--bg-subtle);padding:7px 12px;border-bottom:1px solid var(--border);
+    white-space:nowrap;
+  }
+  tbody td{padding:7px 12px;border-bottom:1px solid var(--border-soft);color:var(--fg);}
+  tbody tr:last-child td{border-bottom:0;}
+  tbody tr:hover td{background:var(--bg-subtle);}
+  tbody td.num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;}
+  tbody td.muted{color:var(--fg-muted);}
+  .tag{
+    display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;
+    font-size:11px;border:1px solid transparent;
+  }
+  .tag.ok{color:var(--success);background:rgba(26,127,55,.1);border-color:rgba(26,127,55,.25);}
+  .tag.over{color:var(--danger);background:rgba(207,34,46,.1);border-color:rgba(207,34,46,.28);}
+  .empty{
+    text-align:center;color:var(--fg-subtle);font-size:12.5px;padding:26px 12px;
+  }
+
+  footer.note{font-size:11.5px;color:var(--fg-subtle);line-height:1.7;padding:4px 2px;}
+
+  @media (max-width:560px){
+    .topbar-note{display:none;}
+    .value{font-size:56px;}
+    .chart-wrap{height:200px;}
+    .stats{gap:8px;}
+    .stat{padding:8px 10px;}
+    .stat .v{font-size:16px;}
+    .hide-sm{display:none;}
+    .input{width:80px;}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 10v4M7 6v12M11 8.5v7M15 4v16M19 9v6M23 11v2"/>
+    </svg>
+    <h1>分贝检测器</h1>
+    <span class="badge" id="statusBadge"><i class="dot"></i><span id="statusText">未开始</span></span>
+    <span class="grow"></span>
+    <span class="topbar-note">主题跟随系统</span>
+  </div>
+</header>
+
+<main>
+  <!-- ===== 主读数 ===== -->
+  <section class="card">
+    <div class="readout-label">
+      <span>当前声压级（估算）</span>
+      <span class="card-sub" id="calNote">未校准</span>
+    </div>
+    <div class="value-row">
+      <span class="value mono" id="dbValue">--</span>
+      <span class="unit">dB</span>
+    </div>
+    <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+    <div class="scale">
+      <span>0</span><span>30</span><span>60</span><span>90</span><span>120</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">峰值</span><span class="v mono" id="statPeak">--</span></div>
+      <div class="stat"><span class="k">平均</span><span class="v mono" id="statAvg">--</span></div>
+      <div class="stat"><span class="k">检测时长</span><span class="v mono" id="statDur">00:00</span></div>
+    </div>
+  </section>
+
+  <!-- ===== 控制 ===== -->
+  <section class="controls">
+    <button class="btn btn-primary" id="btnStart">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm3.4 8.35-5 3A.4.4 0 0 1 5.8 11V5a.4.4 0 0 1 .6-.35l5 3a.4.4 0 0 1 0 .7Z"/></svg>
+      <span>开始检测</span>
+    </button>
+    <button class="btn" id="btnPause" disabled>暂停</button>
+    <button class="btn btn-danger" id="btnReset">重置数据</button>
+    <span class="grow"></span>
+    <div class="field">
+      <label for="thInput">报警阈值 (dB)</label>
+      <input class="input" id="thInput" type="number" min="30" max="120" step="1" value="85">
+    </div>
+    <div class="field">
+      <label for="offInput">校准偏移 (dB)</label>
+      <input class="input" id="offInput" type="number" min="-40" max="40" step="1" value="0">
+    </div>
+    <div class="err" id="errBox"></div>
+  </section>
+
+  <!-- ===== 折线图 ===== -->
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">分贝变化</h2>
+      <span class="card-sub" id="chartHint">等待数据</span>
+      <span class="grow"></span>
+      <div class="seg-group" id="winGroup">
+        <button data-win="60" aria-pressed="true">1 分钟</button>
+        <button data-win="300" aria-pressed="false">5 分钟</button>
+        <button data-win="all" aria-pressed="false">全部</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+      <div class="tip" id="tip"></div>
+    </div>
+  </section>
+
+  <!-- ===== 历史 ===== -->
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">历史记录</h2>
+      <span class="card-sub">每 10 秒自动汇总一段</span>
+      <span class="grow"></span>
+      <button class="btn btn-sm" id="btnClearHist">清空历史</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>时间段</th>
+            <th class="hide-sm">平均</th>
+            <th>峰值</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="histEmpty">暂无记录。点击「开始检测」后，每 10 秒会自动生成一条汇总，保存在本机浏览器中。</div>
+  </section>
+
+  <footer class="note">
+    数值由麦克风时域信号 RMS 换算（20·log₁₀ + 94 dB 参考），属于相对估算，未做专业声级计的频响与 A 计权校准；不同设备麦克风灵敏度差异较大，可用「校准偏移」与参考声级计对齐。需要 HTTPS 或 localhost 才能调用麦克风。
+  </footer>
+</main>
+
+<script>
+(function(){
+  'use strict';
+
+  var $ = function(id){ return document.getElementById(id); };
+  var canvas = $('chart');
+  var ctx = canvas.getContext('2d');
+  var tipEl = $('tip');
+  var winGroup = $('winGroup');
+
+  var SAMPLE_MS = 100;
+  var SEGMENT_MS = 10000;
+  var MAX_SAMPLES = 24000;   // 约 40 分钟
+  var MAX_ROWS = 200;
+
+  var state = {
+    running: false,
+    samples: [],
+    peak: 0,
+    sum: 0,
+    count: 0,
+    runStart: 0,
+    threshold: 85,
+    offset: 0,
+    windowSec: 60,
+    hover: null,
+    geo: null,
+    seg: null,
+    history: []
+  };
+
+  var audioCtx = null, analyser = null, srcNode = null, stream = null;
+  var buf = null, smooth = 0, hasSmooth = false;
+  var rafId = 0, lastPush = 0, lastDraw = 0, lastStats = 0;
+
+  /* ---------- 工具 ---------- */
+  function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+  function hhmmss(ts){
+    var d = new Date(ts);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function fmtDur(ms){
+    var s = Math.floor(ms / 1000);
+    var m = Math.floor(s / 60);
+    return pad2(m) + ':' + pad2(s % 60);
+  }
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function cssVar(name){
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+  function rgba(hex, a){
+    var h = (hex || '').replace('#', '');
+    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    if (h.length !== 6) return 'rgba(9,105,218,' + a + ')';
+    var r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
+
+  /* ---------- 偏好存储 ---------- */
+  function loadPrefs(){
+    try{
+      var p = JSON.parse(localStorage.getItem('dbmeter.prefs') || '{}');
+      if (typeof p.threshold === 'number') state.threshold = clamp(p.threshold, 30, 120);
+      if (typeof p.offset === 'number') state.offset = clamp(p.offset, -40, 40);
+    }catch(e){}
+    $('thInput').value = state.threshold;
+    $('offInput').value = state.offset;
+    updateCalNote();
+  }
+  function savePrefs(){
+    try{
+      localStorage.setItem('dbmeter.prefs', JSON.stringify({
+        threshold: state.threshold, offset: state.offset
+      }));
+    }catch(e){}
+  }
+  function updateCalNote(){
+    $('calNote').textContent = state.offset === 0 ? '未校准' : ('校准偏移 ' + (state.offset > 0 ? '+' : '') + state.offset + ' dB');
+  }
+
+  /* ---------- 历史存储 ---------- */
+  function loadHistory(){
+    try{
+      var h = JSON.parse(localStorage.getItem('dbmeter.history') || '[]');
+      if (Array.isArray(h)) state.history = h.slice(0, MAX_ROWS);
+    }catch(e){ state.history = []; }
+    renderHistory();
+  }
+  function saveHistory(){
+    try{ localStorage.setItem('dbmeter.history', JSON.stringify(state.history.slice(0, MAX_ROWS))); }catch(e){}
+  }
+  function renderHistory(){
+    var body = $('histBody');
+    var rows = state.history;
+    $('histEmpty').style.display = rows.length ? 'none' : 'block';
+    body.innerHTML = rows.map(function(r){
+      var over = r.peak >= state.threshold;
+      return '<tr>' +
+        '<td class="num muted">' + hhmmss(r.t0) + ' – ' + hhmmss(r.t1) + '</td>' +
+        '<td class="num hide-sm">' + r.avg.toFixed(1) + '</td>' +
+        '<td class="num">' + r.peak.toFixed(1) + '</td>' +
+        '<td><span class="tag ' + (over ? 'over' : 'ok') + '">' + (over ? '超阈值' : '正常') + '</span></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  /* ---------- 音频 ---------- */
+  function showError(msg){
+    var box = $('errBox');
+    box.textContent = msg;
+    box.classList.add('show');
+  }
+  function clearError(){
+    $('errBox').classList.remove('show');
+  }
+
+  async function initAudio(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error('当前浏览器不支持麦克风采集，请改用 Chrome / Edge / Safari 新版本。');
+    }
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error('当前浏览器不支持 Web Audio API。');
+    audioCtx = new AC();
+    srcNode = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.3;
+    srcNode.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    hasSmooth = false;
+    smooth = 0;
+  }
+
+  function setStatus(mode){
+    var badge = $('statusBadge');
+    badge.className = 'badge' + (mode === 'live' ? ' live' : (mode === 'paused' ? ' paused' : ''));
+    $('statusText').textContent = mode === 'live' ? '检测中' : (mode === 'paused' ? '已暂停' : '未开始');
+  }
+
+  async function start(){
+    if (state.running) return;
+    clearError();
+    $('btnStart').disabled = true;
+    try{
+      if (!audioCtx){
+        await initAudio();
+      } else {
+        if (stream && stream.getAudioTracks().every(function(t){ return t.readyState === 'ended'; })){
+          await initAudio();
+        }
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+      }
+    }catch(err){
+      $('btnStart').disabled = false;
+      var m = err && err.name === 'NotAllowedError'
+        ? '麦克风权限被拒绝。请点击地址栏左侧的权限图标，允许使用麦克风后重试。'
+        : (err && err.name === 'NotFoundError'
+          ? '没有找到可用的麦克风设备。'
+          : ('无法启动麦克风：' + (err && err.message ? err.message : '未知错误')));
+      showError(m);
+      setStatus('idle');
+      return;
+    }
+
+    state.running = true;
+    if (!state.runStart) state.runStart = Date.now();
+    $('btnStart').disabled = true;
+    $('btnPause').disabled = false;
+    setStatus('live');
+    lastPush = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+
+  async function pause(){
+    if (!state.running) return;
+    state.running = false;
+    cancelAnimationFrame(rafId);
+    $('btnPause').disabled = true;
+    $('btnStart').disabled = false;
+    if (state.seg) commitSegment(Date.now());
+    setStatus('paused');
+    drawChart();
+    try{ if (audioCtx && audioCtx.state === 'running') await audioCtx.suspend(); }catch(e){}
+  }
+
+  /* ---------- 采样主循环 ---------- */
+  function frame(){
+    if (!state.running) return;
+    analyser.getFloatTimeDomainData(buf);
+    var sum = 0, v;
+    for (var i = 0; i < buf.length; i++){
+      v = buf[i];
+      sum += v * v;
+    }
+    var rms = Math.sqrt(sum / buf.length);
+    var db = 20 * Math.log10(rms || 1e-8) + 94 + state.offset;
+    db = clamp(db, 0, 120);
+
+    if (!hasSmooth){ smooth = db; hasSmooth = true; }
+    else if (db > smooth) smooth += (db - smooth) * 0.55;
+    else smooth += (db - smooth) * 0.12;
+
+    var now = Date.now();
+    if (now - lastPush >= SAMPLE_MS){
+      lastPush = now;
+      pushSample(now, smooth);
+    }
+    if (now - lastDraw >= 50){
+      lastDraw = now;
+      drawChart();
+    }
+    updateReadout(smooth);
+    if (now - lastStats >= 250) { lastStats = now; updateStats(now); }
+
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function pushSample(t, db){
+    state.samples.push({ t: t, db: db });
+    if (state.samples.length > MAX_SAMPLES) state.samples.splice(0, state.samples.length - MAX_SAMPLES);
+
+    if (db > state.peak) state.peak = db;
+    state.sum += db;
+    state.count++;
+
+    if (!state.seg) state.seg = { t0: t, sum: 0, n: 0, peak: 0 };
+    var s = state.seg;
+    s.sum += db; s.n++; if (db > s.peak) s.peak = db;
+    if (t - s.t0 >= SEGMENT_MS) commitSegment(t);
+  }
+
+  function commitSegment(tEnd){
+    var s = state.seg;
+    state.seg = null;
+    if (!s || !s.n) return;
+    state.history.unshift({ t0: s.t0, t1: tEnd, avg: s.sum / s.n, peak: s.peak });
+    if (state.history.length > MAX_ROWS) state.history.length = MAX_ROWS;
+    saveHistory();
+    renderHistory();
+  }
+
+  function updateReadout(db){
+    var val = $('dbValue');
+    val.textContent = Math.round(db);
+    val.classList.toggle('dangerlvl', db >= state.threshold);
+    val.classList.toggle('warnlvl', db < state.threshold && db >= state.threshold - 15);
+    $('meterFill').style.width = clamp(db / 120 * 100, 0, 100) + '%';
+  }
+
+  function updateStats(now){
+    $('statPeak').textContent = state.count ? state.peak.toFixed(1) : '--';
+    $('statAvg').textContent = state.count ? (state.sum / state.count).toFixed(1) : '--';
+    $('statDur').textContent = state.runStart ? fmtDur(now - state.runStart) : '00:00';
+  }
+
+  /* ---------- 绘图 ---------- */
+  function firstIndexAfter(data, t){
+    var lo = 0, hi = data.length;
+    while (lo < hi){
+      var mid = (lo + hi) >> 1;
+      if (data[mid].t < t) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+
+  function drawChart(){
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.max(10, rect.width);
+    var h = Math.max(10, rect.height);
+    var dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)){
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var cBorder = cssVar('--border');
+    var cMuted = cssVar('--fg-subtle');
+    var cAccent = cssVar('--accent');
+    var cDanger = cssVar('--danger');
+    var cText = cssVar('--fg');
+
+    var padL = 36, padR = 10, padT = 12, padB = 22;
+    var cw = w - padL - padR;
+    var ch = h - padT - padB;
+    if (cw <= 4 || ch <= 4) return;
+
+    var data = state.samples;
+    var now = Date.now();
+    var tEnd, tStart;
+    if (state.windowSec === 'all'){
+      tEnd = now;
+      tStart = data.length ? data[0].t : now - 60000;
+      if (tEnd - tStart < 5000) tStart = tEnd - 5000;
+    } else {
+      tEnd = now;
+      tStart = tEnd - state.windowSec * 1000;
+    }
+    var span = Math.max(1, tEnd - tStart);
+
+    var i0 = firstIndexAfter(data, tStart);
+    var i1 = data.length;
+
+    // 纵轴范围
+    var minV = Infinity, maxV = -Infinity;
+    for (var i = i0; i < i1; i++){
+      var d = data[i].db;
+      if (d < minV) minV = d;
+      if (d > maxV) maxV = d;
+    }
+    var yMax, yMin;
+    if (minV === Infinity){
+      yMin = 30; yMax = 90;
+    } else {
+      yMax = Math.min(120, Math.max(60, Math.ceil((maxV + 6) / 20) * 20));
+      yMin = Math.max(0, Math.min(yMax - 40, Math.floor((minV - 6) / 20) * 20));
+    }
+    var ySpan = Math.max(20, yMax - yMin);
+    function X(t){ return padL + cw * (t - tStart) / span; }
+    function Y(v){ return padT + ch * (1 - (v - yMin) / ySpan); }
+
+    // 网格与纵轴刻度
+    ctx.font = '10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 1;
+    var g0 = Math.ceil(yMin / 20) * 20;
+    for (var gv = g0; gv <= yMax; gv += 20){
+      var gy = Math.round(Y(gv)) + 0.5;
+      ctx.strokeStyle = rgba(cBorder, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(padL, gy);
+      ctx.lineTo(padL + cw, gy);
+      ctx.stroke();
+      ctx.fillStyle = cMuted;
+      ctx.fillText(gv, padL - 8, gy);
+    }
+
+    // 阈值线
+    if (state.threshold > yMin && state.threshold < yMax){
+      var ty = Math.round(Y(state.threshold)) + 0.5;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = rgba(cDanger, 0.55);
+      ctx.beginPath();
+      ctx.moveTo(padL, ty);
+      ctx.lineTo(padL + cw, ty);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = rgba(cDanger, 0.85);
+      ctx.textAlign = 'left';
+      ctx.fillText(state.threshold + '', padL + 2, ty - 7);
+    }
+
+    // 时间轴标签
+    var labelCount = cw < 320 ? 3 : 4;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = cMuted;
+    for (var li = 0; li <= labelCount; li++){
+      var lt = tStart + span * (li / labelCount);
+      var lx = X(lt);
+      if (lx < padL - 2 || lx > padL + cw + 2) continue;
+      ctx.fillText(hhmmss(lt), lx, padT + ch + 6);
+    }
+
+    // 空状态
+    if (i0 >= i1){
+      ctx.fillStyle = cMuted;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '12px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(state.running ? '正在采集…' : '开始检测后，这里会显示实时分贝曲线', padL + cw / 2, padT + ch / 2);
+      state.geo = { padL: padL, padT: padT, cw: cw, ch: ch, tStart: tStart, span: span, yMin: yMin, ySpan: ySpan, w: w, h: h };
+      return;
+    }
+
+    // 面积填充
+    var grad = ctx.createLinearGradient(0, padT, 0, padT + ch);
+    grad.addColorStop(0, rgba(cAccent, 0.22));
+    grad.addColorStop(1, rgba(cAccent, 0.02));
+    ctx.beginPath();
+    ctx.moveTo(X(data[i0].t), Y(data[i0].db));
+    for (var j = i0 + 1; j < i1; j++) ctx.lineTo(X(data[j].t), Y(data[j].db));
+    ctx.lineTo(X(data[i1 - 1].t), padT + ch);
+    ctx.lineTo(X(data[i0].t), padT + ch);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 折线
+    ctx.beginPath();
+    ctx.moveTo(X(data[i0].t), Y(data[i0].db));
+    for (var k = i0 + 1; k < i1; k++) ctx.lineTo(X(data[k].t), Y(data[k].db));
+    ctx.strokeStyle = cAccent;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 末端点
+    var last = data[i1 - 1];
+    var lx2 = X(last.t), ly2 = Y(last.db);
+    ctx.beginPath();
+    ctx.arc(lx2, ly2, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(cAccent, 0.18);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lx2, ly2, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = cAccent;
+    ctx.fill();
+
+    state.geo = {
+      padL: padL, padT: padT, cw: cw, ch: ch,
+      tStart: tStart, span: span, yMin: yMin, ySpan: ySpan,
+      w: w, h: h, cText: cText, cAccent: cAccent
+    };
+  }
+
+  /* ---------- 交互：悬停查看 ---------- */
+  canvas.addEventListener('pointermove', function(e){
+    var geo = state.geo;
+    if (!geo || !state.samples.length){ tipEl.classList.remove('show'); state.hover = null; return; }
+    var rect = canvas.getBoundingClientRect();
+    var x = e.clientX - rect.left;
+    if (x < geo.padL || x > geo.padL + geo.cw){ tipEl.classList.remove('show'); state.hover = null; drawChart(); return; }
+    var t = geo.tStart + (x - geo.padL) / geo.cw * geo.span;
+    // 最近样本
+    var data = state.samples;
+    var idx = firstIndexAfter(data, t);
+    if (idx >= data.length) idx = data.length - 1;
+    if (idx > 0 && Math.abs(data[idx - 1].t - t) < Math.abs(data[idx].t - t)) idx = idx - 1;
+    var s = data[idx];
+    state.hover = { t: s.t, db: s.db };
+    drawChart();
+
+    var hx = geo.padL + geo.cw * (s.t - geo.tStart) / geo.span;
+    var hy = geo.padT + geo.ch * (1 - (s.db - geo.yMin) / geo.ySpan);
+    tipEl.textContent = hhmmss(s.t) + '  ' + s.db.toFixed(1) + ' dB';
+    tipEl.classList.add('show');
+    var tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+    var left = clamp(hx, tw / 2 + 2, geo.w - tw / 2 - 2);
+    var top = Math.max(th + 4, hy - 10);
+    tipEl.style.left = left + 'px';
+    tipEl.style.top = top + 'px';
+
+    // 悬停指示
+    ctx.save();
+    var cBorder = cssVar('--border');
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = rgba(cBorder, 1);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(hx) + 0.5, geo.padT);
+    ctx.lineTo(Math.round(hx) + 0.5, geo.padT + geo.ch);
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3, 0, Math.PI * 2);
+    ctx.fillStyle = cssVar('--fg');
+    ctx.fill();
+  });
+
+  canvas.addEventListener('pointerleave', function(){
+    tipEl.classList.remove('show');
+    state.hover = null;
+    drawChart();
+  });
+
+  /* ---------- 事件绑定 ---------- */
+  $('btnStart').addEventListener('click', function(){ start(); });
+  $('btnPause').addEventListener('click', function(){ pause(); });
+
+  $('btnReset').addEventListener('click', function(){
+    state.samples = [];
+    state.seg = null;
+    state.peak = 0; state.sum = 0; state.count = 0;
+    state.runStart = state.running ? Date.now() : 0;
+    smooth = 0; hasSmooth = false;
+    $('dbValue').textContent = '--';
+    $('dbValue').className = 'value mono';
+    $('meterFill').style.width = '0%';
+    $('statPeak').textContent = '--';
+    $('statAvg').textContent = '--';
+    $('statDur').textContent = '00:00';
+    drawChart();
+  });
+
+  $('thInput').addEventListener('change', function(){
+    var v = parseFloat(this.value);
+    if (!isFinite(v)) v = 85;
+    state.threshold = clamp(v, 30, 120);
+    this.value = state.threshold;
+    savePrefs();
+    renderHistory();
+    drawChart();
+  });
+
+  $('offInput').addEventListener('change', function(){
+    var v = parseFloat(this.value);
+    if (!isFinite(v)) v = 0;
+    state.offset = clamp(v, -40, 40);
+    this.value = state.offset;
+    savePrefs();
+    updateCalNote();
+  });
+
+  winGroup.addEventListener('click', function(e){
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var win = btn.getAttribute('data-win');
+    state.windowSec = win === 'all' ? 'all' : parseInt(win, 10);
+    Array.prototype.forEach.call(winGroup.querySelectorAll('button'), function(b){
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    drawChart();
+  });
+
+  $('btnClearHist').addEventListener('click', function(){
+    if (!state.history.length) return;
+    if (!confirm('确定清空全部历史记录吗？此操作不可撤销。')) return;
+    state.history = [];
+    saveHistory();
+    renderHistory();
+  });
+
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var onTheme = function(){ drawChart(); };
+  if (mq.addEventListener) mq.addEventListener('change', onTheme);
+  else if (mq.addListener) mq.addListener(onTheme);
+
+  var resizeTimer = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(drawChart, 80);
+  });
+
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden && state.running){ lastDraw = 0; drawChart(); }
+  });
+
+  window.addEventListener('beforeunload', function(){
+    if (stream) stream.getTracks().forEach(function(t){ t.stop(); });
+  });
+
+  /* ---------- 初始化 ---------- */
+  loadPrefs();
+  loadHistory();
+  setStatus('idle');
+  requestAnimationFrame(drawChart);
+  window.addEventListener('load', drawChart);
+})();
+</script>
+</body>
+</html>
