@@ -113,7 +113,21 @@
 
   /* ===== 主读数 ===== */
   .readout-label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-muted);}
-  .value-row{display:flex;align-items:baseline;gap:8px;margin:2px 0 14px;}
+  .value-row{display:flex;align-items:center;gap:18px;margin:0 0 14px;}
+  .mascot{
+    flex:none;width:134px;height:134px;display:block;
+    animation:breathe 4.4s ease-in-out infinite;
+    transform-origin:50% 90%;
+  }
+  .mascot img{width:100%;height:100%;object-fit:contain;display:block;mix-blend-mode:multiply;}
+  @media (prefers-color-scheme: dark){
+    .mascot img{filter:invert(1);mix-blend-mode:screen;}
+  }
+  @keyframes breathe{
+    0%,100%{transform:translateY(0) scale(1);}
+    50%{transform:translateY(-4px) scale(1.025);}
+  }
+  .value-line{display:flex;align-items:baseline;gap:8px;}
   .value{
     font-size:68px;line-height:1.05;font-weight:600;letter-spacing:-2px;
     transition:color .2s ease;
@@ -204,6 +218,53 @@
   }
   .tip.show{opacity:1;}
 
+  /* ===== 超标全屏提示 ===== */
+  .overlay{
+    position:fixed;inset:0;z-index:9999;display:none;
+    align-items:center;justify-content:center;
+    background:#ffffff;padding:0;
+  }
+  .overlay.show{display:flex;animation:overlayIn .16s ease-out;}
+  @keyframes overlayIn{from{opacity:0;}to{opacity:1;}}
+  .overlay img{
+    width:100%;height:100%;object-fit:contain;display:block;
+    mix-blend-mode:multiply;
+    animation:alarmPulse 1.15s ease-in-out infinite;
+  }
+  @media (prefers-color-scheme: dark){
+    .overlay{background:#010409;}
+    .overlay img{filter:invert(1);mix-blend-mode:screen;}
+  }
+  @keyframes alarmPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.035);}}
+  .overlay-hud{
+    position:absolute;left:50%;bottom:20px;transform:translateX(-50%);
+    display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+    max-width:calc(100% - 32px);
+    padding:8px 14px;border-radius:999px;
+    background:rgba(255,255,255,.9);border:1px solid rgba(31,35,40,.12);
+    color:#1f2328;font-size:12.5px;line-height:1.4;
+    box-shadow:0 8px 24px rgba(31,35,40,.12);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  }
+  @media (prefers-color-scheme: dark){
+    .overlay-hud{background:rgba(13,17,23,.78);border-color:rgba(240,246,252,.14);color:#f0f6fc;box-shadow:0 8px 24px rgba(1,4,9,.6);}
+  }
+  .overlay-db{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;font-weight:600;color:#cf222e;}
+  @media (prefers-color-scheme: dark){ .overlay-db{color:#f85149;} }
+  .overlay-hud .hint{color:inherit;opacity:.6;}
+
+  /* ===== 录音列表 ===== */
+  .rec-list{display:flex;flex-direction:column;gap:8px;}
+  .rec-item{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:8px 10px;border:1px solid var(--border-soft);border-radius:8px;
+    background:var(--bg-subtle);
+  }
+  .rec-meta{font-size:12px;color:var(--fg-muted);line-height:1.6;}
+  .rec-item audio{height:30px;max-width:230px;flex:none;}
+  .switch{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-muted);cursor:pointer;}
+  .switch input{accent-color:var(--accent-emphasis);width:14px;height:14px;margin:0;cursor:pointer;}
+
   /* ===== 历史表 ===== */
   .table-wrap{border:1px solid var(--border);border-radius:8px;overflow:hidden;}
   table{width:100%;border-collapse:collapse;font-size:12.5px;}
@@ -232,12 +293,16 @@
   @media (max-width:560px){
     .topbar-note{display:none;}
     .value{font-size:56px;}
+    .value-row{gap:12px;}
+    .mascot{width:96px;height:96px;}
     .chart-wrap{height:200px;}
     .stats{gap:8px;}
     .stat{padding:8px 10px;}
     .stat .v{font-size:16px;}
     .hide-sm{display:none;}
     .input{width:80px;}
+    .rec-item audio{max-width:100%;width:100%;}
+    .overlay-hud{font-size:11.5px;padding:7px 10px;bottom:12px;}
   }
 </style>
 </head>
@@ -263,8 +328,13 @@
       <span class="card-sub" id="calNote">未校准</span>
     </div>
     <div class="value-row">
-      <span class="value mono" id="dbValue">--</span>
-      <span class="unit">dB</span>
+      <div class="mascot" id="mascot">
+        <img id="mascotImg" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TNOqbg6Hcouif6xsqencIWrCn8g" alt="安静状态">
+      </div>
+      <div class="value-line">
+        <span class="value mono" id="dbValue">--</span>
+        <span class="unit">dB</span>
+      </div>
     </div>
     <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
     <div class="scale">
@@ -339,10 +409,37 @@
     <div class="empty" id="histEmpty">暂无记录。点击「开始检测」后，每 10 秒会自动生成一条汇总，保存在本机浏览器中。</div>
   </section>
 
+  <!-- ===== 报警录音 ===== -->
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">报警录音</h2>
+      <span class="card-sub" id="recCount">暂无</span>
+      <span class="grow"></span>
+      <label class="switch">
+        <input type="checkbox" id="autoSaveChk" checked>
+        <span>自动保存到下载文件夹</span>
+      </label>
+      <button class="btn btn-sm" id="btnDlAll">全部下载</button>
+      <button class="btn btn-sm btn-danger" id="btnClearRec">清空</button>
+    </div>
+    <div class="empty" id="recEmpty">声音超过阈值时会自动开始录音，安静 1 秒后停止并保存这一段。刷新页面后列表会清空，已保存的文件仍在下载文件夹里。</div>
+    <div class="rec-list" id="recList"></div>
+  </section>
+
   <footer class="note">
-    数值由麦克风时域信号 RMS 换算（20·log₁₀ + 94 dB 参考），属于相对估算，未做专业声级计的频响与 A 计权校准；不同设备麦克风灵敏度差异较大，可用「校准偏移」与参考声级计对齐。需要 HTTPS 或 localhost 才能调用麦克风。
+    数值由麦克风时域信号 RMS 换算（20·log₁₀ + 94 dB 参考），属于相对估算，未做专业声级计的频响与 A 计权校准；不同设备麦克风灵敏度差异较大，可用「校准偏移」与参考声级计对齐。需要 HTTPS 或 localhost 才能调用麦克风。报警录音同样来自麦克风采集，仅在声音超过阈值时录制，文件保存在本机。
   </footer>
 </main>
+
+<!-- ===== 超标全屏 ===== -->
+<div class="overlay" id="overlay" aria-hidden="true">
+  <img id="overlayImg" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/T7OhbaY5CohYOUxe76Gc5ZOTnGf" alt="噪音超标">
+  <div class="overlay-hud">
+    <span class="tag over">噪音超标</span>
+    <span class="overlay-db" id="overlayDb">-- dB</span>
+    <span class="hint">安静 1 秒后自动收起 · Esc 可暂时关闭</span>
+  </div>
+</div>
 
 <script>
 (function(){
@@ -372,12 +469,21 @@
     hover: null,
     geo: null,
     seg: null,
-    history: []
+    history: [],
+    clips: [],
+    autoSave: true
   };
 
   var audioCtx = null, analyser = null, srcNode = null, stream = null;
   var buf = null, smooth = 0, hasSmooth = false;
   var rafId = 0, lastPush = 0, lastDraw = 0, lastStats = 0;
+
+  /* ---------- 超标报警 / 录音状态 ---------- */
+  var ALARM_QUIET_MS = 1000;     // 安静满 1 秒才收起
+  var alarmOn = false, alarmDismissed = false, lastOverAt = 0, alarmPeak = 0;
+  var recState = { mr: null, chunks: [], active: false, t0: 0, tEnd: 0, peak: 0, mime: 'audio/webm' };
+  var clipSeq = 0;
+  var CLIP_MAX = 30;
 
   /* ---------- 工具 ---------- */
   function pad2(n){ return n < 10 ? '0' + n : '' + n; }
@@ -408,15 +514,17 @@
       var p = JSON.parse(localStorage.getItem('dbmeter.prefs') || '{}');
       if (typeof p.threshold === 'number') state.threshold = clamp(p.threshold, 30, 120);
       if (typeof p.offset === 'number') state.offset = clamp(p.offset, -40, 40);
+      if (typeof p.autoSave === 'boolean') state.autoSave = p.autoSave;
     }catch(e){}
     $('thInput').value = state.threshold;
     $('offInput').value = state.offset;
+    $('autoSaveChk').checked = state.autoSave;
     updateCalNote();
   }
   function savePrefs(){
     try{
       localStorage.setItem('dbmeter.prefs', JSON.stringify({
-        threshold: state.threshold, offset: state.offset
+        threshold: state.threshold, offset: state.offset, autoSave: state.autoSave
       }));
     }catch(e){}
   }
@@ -513,6 +621,8 @@
 
     state.running = true;
     if (!state.runStart) state.runStart = Date.now();
+    lastOverAt = Date.now();
+    alarmDismissed = false;
     $('btnStart').disabled = true;
     $('btnPause').disabled = false;
     setStatus('live');
@@ -524,6 +634,7 @@
     if (!state.running) return;
     state.running = false;
     cancelAnimationFrame(rafId);
+    if (alarmOn) exitAlarm(Date.now()); else stopRecording(Date.now());
     $('btnPause').disabled = true;
     $('btnStart').disabled = false;
     if (state.seg) commitSegment(Date.now());
@@ -550,6 +661,7 @@
     else smooth += (db - smooth) * 0.12;
 
     var now = Date.now();
+    handleAlarm(smooth, now);
     if (now - lastPush >= SAMPLE_MS){
       lastPush = now;
       pushSample(now, smooth);
@@ -594,12 +706,158 @@
     val.classList.toggle('dangerlvl', db >= state.threshold);
     val.classList.toggle('warnlvl', db < state.threshold && db >= state.threshold - 15);
     $('meterFill').style.width = clamp(db / 120 * 100, 0, 100) + '%';
+    if (alarmOn){
+      var ov = $('overlayDb');
+      var txt = db.toFixed(1) + ' dB';
+      if (ov.textContent !== txt) ov.textContent = txt;
+    }
   }
 
   function updateStats(now){
     $('statPeak').textContent = state.count ? state.peak.toFixed(1) : '--';
     $('statAvg').textContent = state.count ? (state.sum / state.count).toFixed(1) : '--';
     $('statDur').textContent = state.runStart ? fmtDur(now - state.runStart) : '00:00';
+  }
+
+  /* ---------- 超标报警 ---------- */
+  function handleAlarm(db, now){
+    if (db >= state.threshold){
+      lastOverAt = now;
+      if (!alarmOn) enterAlarm(db, now);
+      else if (db > alarmPeak) alarmPeak = db;
+      if (recState.active && db > recState.peak) recState.peak = db;
+    } else if (alarmOn && now - lastOverAt >= ALARM_QUIET_MS){
+      exitAlarm(now);
+    }
+  }
+
+  function enterAlarm(db, now){
+    alarmOn = true;
+    alarmDismissed = false;
+    alarmPeak = db;
+    lastOverAt = now;
+    var ov = $('overlay');
+    ov.classList.add('show');
+    ov.setAttribute('aria-hidden', 'false');
+    $('overlayDb').textContent = db.toFixed(1) + ' dB';
+    startRecording(now);
+  }
+
+  function exitAlarm(now){
+    alarmOn = false;
+    var ov = $('overlay');
+    ov.classList.remove('show');
+    ov.setAttribute('aria-hidden', 'true');
+    stopRecording(now);
+    alarmPeak = 0;
+  }
+
+  /* ---------- 报警录音 ---------- */
+  function pickMime(){
+    if (typeof MediaRecorder === 'undefined') return '';
+    var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (var i = 0; i < cands.length; i++){
+      try{ if (MediaRecorder.isTypeSupported(cands[i])) return cands[i]; }catch(e){}
+    }
+    return '';
+  }
+
+  function startRecording(now){
+    if (recState.active || !stream) return;
+    if (typeof MediaRecorder === 'undefined'){
+      showError('当前浏览器不支持录音（MediaRecorder），仍可正常检测分贝。');
+      return;
+    }
+    try{
+      var mime = pickMime();
+      recState.mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    }catch(e){
+      return;
+    }
+    recState.mime = recState.mr.mimeType || 'audio/webm';
+    recState.chunks = [];
+    recState.t0 = now;
+    recState.tEnd = 0;
+    recState.peak = 0;
+    recState.active = true;
+    recState.mr.ondataavailable = function(ev){
+      if (ev.data && ev.data.size) recState.chunks.push(ev.data);
+    };
+    recState.mr.onstop = function(){ finishRecording(); };
+    try{
+      recState.mr.start(500);
+    }catch(e){
+      recState.active = false;
+    }
+  }
+
+  function stopRecording(now){
+    if (!recState.active){
+      if (recState.mr && recState.mr.state !== 'inactive'){
+        try{ recState.mr.stop(); }catch(e){}
+      }
+      return;
+    }
+    recState.active = false;
+    recState.tEnd = now;
+    try{
+      if (recState.mr && recState.mr.state !== 'inactive') recState.mr.stop();
+    }catch(e){}
+  }
+
+  function finishRecording(){
+    var blob = new Blob(recState.chunks, { type: recState.mime });
+    recState.chunks = [];
+    var dur = Math.max(0, (recState.tEnd || Date.now()) - recState.t0);
+    if (!blob.size || dur < 400) return;
+    addClip(blob, recState.t0, dur, recState.peak);
+  }
+
+  function stamp(ts){
+    var d = new Date(ts);
+    return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '_' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+
+  function addClip(blob, t0, dur, peak){
+    var url = URL.createObjectURL(blob);
+    var ext = /mp4/.test(recState.mime) ? 'm4a' : (/ogg/.test(recState.mime) ? 'ogg' : 'webm');
+    var clip = {
+      id: ++clipSeq, url: url, t0: t0, dur: dur, peak: peak,
+      name: '噪音报警_' + stamp(t0) + '.' + ext,
+      ext: ext
+    };
+    state.clips.unshift(clip);
+    while (state.clips.length > CLIP_MAX){
+      var old = state.clips.pop();
+      URL.revokeObjectURL(old.url);
+    }
+    renderClips();
+    if (state.autoSave) downloadClip(clip);
+  }
+
+  function downloadClip(clip){
+    var a = document.createElement('a');
+    a.href = clip.url;
+    a.download = clip.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function renderClips(){
+    var list = $('recList');
+    var n = state.clips.length;
+    $('recCount').textContent = n ? (n + ' 段') : '暂无';
+    $('recEmpty').style.display = n ? 'none' : 'block';
+    list.innerHTML = state.clips.map(function(c){
+      return '<div class="rec-item">' +
+        '<div class="rec-meta"><span class="mono">' + hhmmss(c.t0) + '</span> · 时长 ' +
+          (c.dur / 1000).toFixed(1) + 's · 峰值 <span class="mono">' + c.peak.toFixed(1) + '</span> dB</div>' +
+        '<span class="grow"></span>' +
+        '<audio controls preload="none" src="' + c.url + '"></audio>' +
+        '<button class="btn btn-sm" data-dl="' + c.id + '">下载</button>' +
+      '</div>';
+    }).join('');
   }
 
   /* ---------- 绘图 ---------- */
@@ -822,6 +1080,8 @@
   $('btnPause').addEventListener('click', function(){ pause(); });
 
   $('btnReset').addEventListener('click', function(){
+    if (alarmOn) exitAlarm(Date.now()); else stopRecording(Date.now());
+    alarmDismissed = false;
     state.samples = [];
     state.seg = null;
     state.peak = 0; state.sum = 0; state.count = 0;
@@ -874,6 +1134,42 @@
     renderHistory();
   });
 
+  $('autoSaveChk').addEventListener('change', function(){
+    state.autoSave = this.checked;
+    savePrefs();
+  });
+
+  $('recList').addEventListener('click', function(e){
+    var btn = e.target.closest ? e.target.closest('button[data-dl]') : null;
+    if (!btn) return;
+    var id = parseInt(btn.getAttribute('data-dl'), 10);
+    var clip = null;
+    for (var i = 0; i < state.clips.length; i++){ if (state.clips[i].id === id) clip = state.clips[i]; }
+    if (clip) downloadClip(clip);
+  });
+
+  $('btnDlAll').addEventListener('click', function(){
+    if (!state.clips.length) return;
+    state.clips.forEach(function(c, i){
+      setTimeout(function(){ downloadClip(c); }, i * 400);
+    });
+  });
+
+  $('btnClearRec').addEventListener('click', function(){
+    if (!state.clips.length) return;
+    state.clips.forEach(function(c){ URL.revokeObjectURL(c.url); });
+    state.clips = [];
+    renderClips();
+  });
+
+  document.addEventListener('keydown', function(e){
+    if ((e.key === 'Escape' || e.keyCode === 27) && alarmOn && !alarmDismissed){
+      alarmDismissed = true;
+      $('overlay').classList.remove('show');
+      $('overlay').setAttribute('aria-hidden', 'true');
+    }
+  });
+
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   var onTheme = function(){ drawChart(); };
   if (mq.addEventListener) mq.addEventListener('change', onTheme);
@@ -896,6 +1192,7 @@
   /* ---------- 初始化 ---------- */
   loadPrefs();
   loadHistory();
+  renderClips();
   setStatus('idle');
   requestAnimationFrame(drawChart);
   window.addEventListener('load', drawChart);
